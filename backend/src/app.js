@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import mongoose from "mongoose";
+import authRoutes from "./routes/authRoutes.js";
 
 const app = express();
 
@@ -13,6 +14,7 @@ app.use(
   }),
 );
 app.use(express.json());
+app.use("/api/auth", authRoutes);
 
 if (process.env.NODE_ENV === "development") {
   app.use(morgan("dev"));
