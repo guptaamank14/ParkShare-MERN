@@ -1,21 +1,91 @@
-function App() {
-  return (
-    <div className="min-h-screen bg-secondary flex flex-col
-                    items-center justify-center text-white">
-      <h1 className="text-6xl font-bold">
-        Park<span className="text-emerald-400">Share</span>
-      </h1>
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import useAuth from "./hooks/useAuth.js";
+import AppLayout from "./components/layout/AppLayout.jsx";
+import LoadingState from "./components/common/LoadingState.jsx";
 
-      <p className="mt-4 text-xl text-gray-300">
-        Smart Parking Reservation System
-      </p>
+const HomePage = lazy(() => import("./pages/HomePage.jsx"));
+const ExplorePage = lazy(() => import("./pages/ExplorePage.jsx"));
+const LotDetailsPage = lazy(() => import("./pages/LotDetailsPage.jsx"));
+const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
+const RegisterPage = lazy(() => import("./pages/RegisterPage.jsx"));
+const MyBookingsPage = lazy(() => import("./pages/MyBookingsPage.jsx"));
+const BookingConfirmationPage = lazy(() => import("./pages/BookingConfirmationPage.jsx"));
+const AdminOverviewPage = lazy(() => import("./pages/admin/AdminOverviewPage.jsx"));
+const AdminLotsPage = lazy(() => import("./pages/admin/AdminLotsPage.jsx"));
+const AdminSlotsPage = lazy(() => import("./pages/admin/AdminSlotsPage.jsx"));
+const AdminBookingsPage = lazy(() => import("./pages/admin/AdminBookingsPage.jsx"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage.jsx"));
 
-      <button className="mt-8 bg-primary px-8 py-3 rounded-xl
-                         hover:bg-emerald-700 transition">
-        Find Parking
-      </button>
-    </div>
-  )
+function ProtectedRoute({ children, admin = false }) {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingState label="Restoring your session" />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (admin && user.role !== "admin") return <Navigate to="/" replace />;
+  return children;
 }
 
-export default App
+export default function App() {
+  return (
+    <Suspense fallback={<LoadingState label="Loading ParkShare page" />}>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route index element={<HomePage />} />
+          <Route path="parking" element={<ExplorePage />} />
+          <Route path="parking/:id" element={<LotDetailsPage />} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="register" element={<RegisterPage />} />
+          <Route
+            path="bookings/me"
+            element={
+              <ProtectedRoute>
+                <MyBookingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="booking/confirm"
+            element={
+              <ProtectedRoute>
+                <BookingConfirmationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="admin"
+            element={
+              <ProtectedRoute admin>
+                <AdminOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="admin/lots"
+            element={
+              <ProtectedRoute admin>
+                <AdminLotsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="admin/lots/:id/slots"
+            element={
+              <ProtectedRoute admin>
+                <AdminSlotsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="admin/bookings"
+            element={
+              <ProtectedRoute admin>
+                <AdminBookingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  );
+}
