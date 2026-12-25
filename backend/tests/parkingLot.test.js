@@ -1,5 +1,6 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/models/User.js", () => ({
@@ -45,16 +46,37 @@ const lotData = {
 const authenticate = (token = adminToken) => ({
   Authorization: `Bearer ${token}`,
 });
+const queryResult = (result) => ({
+  select: vi.fn().mockReturnThis(),
+  session: vi.fn().mockReturnThis(),
+  then(resolve, reject) {
+    return Promise.resolve(result).then(resolve, reject);
+  },
+});
+let transactionSession;
 
 describe("Parking lot API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.JWT_SECRET = "parking-tests-secret";
+    transactionSession = {
+      withTransaction: vi.fn(async (callback) => callback(transactionSession)),
+      endSession: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(mongoose, "startSession").mockResolvedValue(transactionSession);
     User.findById.mockImplementation(async (id) => ({
       _id: id,
       role: id === "admin-1" ? "admin" : "user",
     }));
     ParkingLot.aggregate.mockResolvedValue([{ lots: [], total: [] }]);
+    ParkingLot.findOneAndUpdate.mockImplementation(async (filter, update) => ({
+      _id: filter._id,
+      isActive: true,
+      bookingVersion: update.$inc.bookingVersion,
+      save: vi.fn().mockResolvedValue(undefined),
+    }));
+    ParkingSlot.find.mockReturnValue(queryResult([]));
+    Booking.exists.mockReturnValue(queryResult(false));
   });
 
   it("creates a lot as admin", async () => {
@@ -220,11 +242,8 @@ describe("Parking lot API", () => {
   });
 
   it("prevents lot deactivation while confirmed bookings are current or future", async () => {
-    ParkingLot.findOne.mockResolvedValue({ _id: lotId, isActive: true, save: vi.fn() });
-    ParkingSlot.find.mockReturnValue({
-      select: vi.fn().mockResolvedValue([{ _id: "slot-1" }]),
-    });
-    Booking.exists.mockResolvedValue(true);
+    ParkingSlot.find.mockReturnValue(queryResult([{ _id: "slot-1" }]));
+    Booking.exists.mockReturnValue(queryResult(true));
 
     const response = await request(app)
       .delete(`/api/parking-lots/${lotId}`)
@@ -237,12 +256,20 @@ describe("Parking lot API", () => {
         status: "confirmed",
       }),
     );
+    expect(Booking.exists.mock.results[0].value.session).toHaveBeenCalledWith(
+      transactionSession,
+    );
+    expect(transactionSession.endSession).toHaveBeenCalledOnce();
   });
 
   it("soft deletes a lot when it has no current or future confirmed booking", async () => {
-    const lot = { _id: lotId, isActive: true, save: vi.fn().mockResolvedValue(undefined) };
-    ParkingLot.findOne.mockResolvedValue(lot);
-    ParkingSlot.find.mockReturnValue({ select: vi.fn().mockResolvedValue([]) });
+    const lot = {
+      _id: lotId,
+      isActive: true,
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    ParkingLot.findOneAndUpdate.mockResolvedValue(lot);
+    ParkingSlot.find.mockReturnValue(queryResult([]));
 
     const response = await request(app)
       .delete(`/api/parking-lots/${lotId}`)
@@ -251,5 +278,8 @@ describe("Parking lot API", () => {
     expect(response.status).toBe(200);
     expect(lot.isActive).toBe(false);
     expect(lot.save).toHaveBeenCalled();
+    expect(lot.save).toHaveBeenCalledWith({ session: transactionSession });
+    expect(transactionSession.withTransaction).toHaveBeenCalledOnce();
+    expect(transactionSession.endSession).toHaveBeenCalledOnce();
   });
 });

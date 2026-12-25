@@ -1,6 +1,13 @@
+import mongoose from "mongoose";
 import Booking from "../models/Booking.js";
 import ParkingLot from "../models/ParkingLot.js";
 import ParkingSlot from "../models/ParkingSlot.js";
+import {
+  acquireLotBookingLock,
+  acquireSlotBookingLock,
+  BookingConflictError,
+  BookingNotFoundError,
+} from "../services/bookingService.js";
 
 const isDuplicateKeyError = (error) => error?.code === 11000;
 const isValidationError = (error) =>
@@ -56,24 +63,40 @@ export const updateParkingSlot = async (req, res) => {
   }
   if (req.body.vehicleType !== undefined) updates.vehicleType = req.body.vehicleType;
 
+  const session = await mongoose.startSession();
   try {
-    const slot = await ParkingSlot.findOne({ _id: req.params.id, isActive: true });
-    if (!slot) return res.status(404).json({ message: "Parking slot not found." });
+    let updatedSlot;
+    await session.withTransaction(async () => {
+      const currentSlot = await ParkingSlot.findOne({
+        _id: req.params.id,
+        isActive: true,
+      }).select("parkingLotId");
+      if (!currentSlot) throw new BookingNotFoundError("Parking slot not found.");
 
-    if (
-      updates.vehicleType !== undefined &&
-      updates.vehicleType !== slot.vehicleType &&
-      (await hasCurrentOrFutureConfirmedBooking(slot._id))
-    ) {
-      return res.status(409).json({
-        message: "Parking slot has current or future confirmed bookings.",
-      });
-    }
+      const lot = await acquireLotBookingLock(currentSlot.parkingLotId, session);
+      const slot = await acquireSlotBookingLock(req.params.id, lot._id, session);
+      if (
+        updates.vehicleType !== undefined &&
+        updates.vehicleType !== slot.vehicleType &&
+        (await hasCurrentOrFutureConfirmedBooking(slot._id).session(session))
+      ) {
+        throw new BookingConflictError(
+          "Parking slot has current or future confirmed bookings.",
+        );
+      }
 
-    Object.assign(slot, updates);
-    await slot.save();
-    return res.status(200).json({ parkingSlot: slot });
+      Object.assign(slot, updates);
+      await slot.save({ session });
+      updatedSlot = slot;
+    });
+    return res.status(200).json({ parkingSlot: updatedSlot });
   } catch (error) {
+    if (error instanceof BookingNotFoundError) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error instanceof BookingConflictError) {
+      return res.status(409).json({ message: error.message });
+    }
     if (isDuplicateKeyError(error)) {
       return res.status(409).json({ message: "Slot number already exists in this parking lot." });
     }
@@ -81,24 +104,47 @@ export const updateParkingSlot = async (req, res) => {
       return res.status(400).json({ message: "Invalid parking slot data." });
     }
     return res.status(500).json({ message: "Unable to update parking slot." });
+  } finally {
+    await session.endSession();
   }
 };
 
 export const deleteParkingSlot = async (req, res) => {
+  const session = await mongoose.startSession();
   try {
-    const slot = await ParkingSlot.findOne({ _id: req.params.id, isActive: true });
-    if (!slot) return res.status(404).json({ message: "Parking slot not found." });
+    let updatedSlot;
+    await session.withTransaction(async () => {
+      const currentSlot = await ParkingSlot.findOne({
+        _id: req.params.id,
+        isActive: true,
+      }).select("parkingLotId");
+      if (!currentSlot) throw new BookingNotFoundError("Parking slot not found.");
 
-    if (await hasCurrentOrFutureConfirmedBooking(slot._id)) {
-      return res.status(409).json({
-        message: "Parking slot has current or future confirmed bookings.",
-      });
+      const lot = await acquireLotBookingLock(currentSlot.parkingLotId, session);
+      const slot = await acquireSlotBookingLock(req.params.id, lot._id, session);
+
+      if (await hasCurrentOrFutureConfirmedBooking(slot._id).session(session)) {
+        throw new BookingConflictError(
+          "Parking slot has current or future confirmed bookings.",
+        );
+      }
+
+      slot.isActive = false;
+      await slot.save({ session });
+      updatedSlot = slot;
+    });
+    return res
+      .status(200)
+      .json({ message: "Parking slot deactivated.", parkingSlot: updatedSlot });
+  } catch (error) {
+    if (error instanceof BookingNotFoundError) {
+      return res.status(404).json({ message: error.message });
     }
-
-    slot.isActive = false;
-    await slot.save();
-    return res.status(200).json({ message: "Parking slot deactivated.", parkingSlot: slot });
-  } catch {
+    if (error instanceof BookingConflictError) {
+      return res.status(409).json({ message: error.message });
+    }
     return res.status(500).json({ message: "Unable to deactivate parking slot." });
+  } finally {
+    await session.endSession();
   }
 };

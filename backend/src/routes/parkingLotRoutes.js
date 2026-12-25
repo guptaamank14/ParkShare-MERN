@@ -6,6 +6,7 @@ import {
   listParkingLots,
   updateParkingLot,
 } from "../controllers/parkingLotController.js";
+import { getParkingLotAvailability } from "../controllers/bookingController.js";
 import {
   createParkingSlot,
   listParkingSlots,
@@ -19,6 +20,7 @@ import {
   parkingSlotBody,
   vehicleTypeQuery,
 } from "./parkingValidators.js";
+import { availabilityQuery as bookingAvailabilityQuery } from "./bookingValidators.js";
 
 const router = Router();
 
@@ -31,6 +33,13 @@ router.post(
   createParkingLot,
 );
 router.get("/", ...listingQuery, validateRequest, listParkingLots);
+router.get(
+  "/:id/availability",
+  objectIdParam(),
+  ...bookingAvailabilityQuery,
+  validateRequest,
+  getParkingLotAvailability,
+);
 router.get("/:id", objectIdParam(), validateRequest, getParkingLot);
 router.patch(
   "/:id",
