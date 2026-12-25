@@ -1,6 +1,12 @@
 import Booking from "../models/Booking.js";
+import mongoose from "mongoose";
 import ParkingLot from "../models/ParkingLot.js";
 import ParkingSlot from "../models/ParkingSlot.js";
+import {
+  acquireLotBookingLock,
+  BookingConflictError,
+  BookingNotFoundError,
+} from "../services/bookingService.js";
 
 const isValidationError = (error) =>
   error?.name === "ValidationError" || error?.name === "CastError";
@@ -143,29 +149,45 @@ export const updateParkingLot = async (req, res) => {
 };
 
 export const deleteParkingLot = async (req, res) => {
+  const session = await mongoose.startSession();
   try {
-    const lot = await ParkingLot.findOne({ _id: req.params.id, isActive: true });
-    if (!lot) return res.status(404).json({ message: "Parking lot not found." });
+    let updatedLot;
+    await session.withTransaction(async () => {
+      const lot = await acquireLotBookingLock(req.params.id, session);
 
-    const slots = await ParkingSlot.find({ parkingLotId: lot._id }).select("_id");
-    const slotIds = slots.map((slot) => slot._id);
-    if (
-      slotIds.length &&
-      (await Booking.exists({
+      const slots = await ParkingSlot.find({ parkingLotId: lot._id })
+        .select("_id")
+        .session(session);
+      const slotIds = slots.map((slot) => slot._id);
+      if (
+        slotIds.length &&
+        (await Booking.exists({
         slotId: { $in: slotIds },
         status: "confirmed",
         endTime: { $gt: new Date() },
-      }))
-    ) {
-      return res.status(409).json({
-        message: "Parking lot has current or future confirmed bookings.",
-      });
-    }
+        }).session(session))
+      ) {
+        throw new BookingConflictError(
+          "Parking lot has current or future confirmed bookings.",
+        );
+      }
 
-    lot.isActive = false;
-    await lot.save();
-    return res.status(200).json({ message: "Parking lot deactivated.", parkingLot: lot });
-  } catch {
+      lot.isActive = false;
+      await lot.save({ session });
+      updatedLot = lot;
+    });
+    return res
+      .status(200)
+      .json({ message: "Parking lot deactivated.", parkingLot: updatedLot });
+  } catch (error) {
+    if (error instanceof BookingNotFoundError) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error instanceof BookingConflictError) {
+      return res.status(409).json({ message: error.message });
+    }
     return res.status(500).json({ message: "Unable to deactivate parking lot." });
+  } finally {
+    await session.endSession();
   }
 };

@@ -1,18 +1,20 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/models/User.js", () => ({
   default: { findById: vi.fn() },
 }));
 vi.mock("../src/models/ParkingLot.js", () => ({
-  default: { findOne: vi.fn() },
+  default: { findOne: vi.fn(), findOneAndUpdate: vi.fn() },
 }));
 vi.mock("../src/models/ParkingSlot.js", () => ({
   default: {
     create: vi.fn(),
     find: vi.fn(),
     findOne: vi.fn(),
+    findOneAndUpdate: vi.fn(),
   },
 }));
 vi.mock("../src/models/Booking.js", () => ({
@@ -46,15 +48,32 @@ const newSlot = () => ({
   isActive: true,
   save: vi.fn().mockResolvedValue(undefined),
 });
+const queryResult = (result) => ({
+  select: vi.fn().mockReturnThis(),
+  session: vi.fn().mockReturnThis(),
+  then(resolve, reject) {
+    return Promise.resolve(result).then(resolve, reject);
+  },
+});
+let transactionSession;
 
 describe("Parking slot API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.JWT_SECRET = "parking-tests-secret";
+    transactionSession = {
+      withTransaction: vi.fn(async (callback) => callback(transactionSession)),
+      endSession: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(mongoose, "startSession").mockResolvedValue(transactionSession);
     User.findById.mockImplementation(async (id) => ({
       _id: id,
       role: id === "admin-1" ? "admin" : "user",
     }));
+    ParkingLot.findOneAndUpdate.mockResolvedValue({ _id: lotId, isActive: true });
+    ParkingSlot.findOne.mockReturnValue(queryResult(newSlot()));
+    ParkingSlot.findOneAndUpdate.mockResolvedValue(newSlot());
+    Booking.exists.mockReturnValue(queryResult(false));
   });
 
   it("creates a slot for an active lot and normalizes its slot number", async () => {
@@ -169,7 +188,8 @@ describe("Parking slot API", () => {
 
   it("updates permitted slot fields", async () => {
     const slot = newSlot();
-    ParkingSlot.findOne.mockResolvedValue(slot);
+    ParkingSlot.findOne.mockReturnValue(queryResult(slot));
+    ParkingSlot.findOneAndUpdate.mockResolvedValue(slot);
 
     const response = await request(app)
       .patch(`/api/parking-slots/${slotId}`)
@@ -181,10 +201,12 @@ describe("Parking slot API", () => {
     expect(slot.parkingLotId).toBe(lotId);
     expect(slot.isActive).toBe(true);
     expect(slot.save).toHaveBeenCalled();
+    expect(slot.save).toHaveBeenCalledWith({ session: transactionSession });
+    expect(transactionSession.endSession).toHaveBeenCalledOnce();
   });
 
   it("returns 404 when updating a missing slot", async () => {
-    ParkingSlot.findOne.mockResolvedValue(null);
+    ParkingSlot.findOne.mockReturnValue(queryResult(null));
 
     const response = await request(app)
       .patch(`/api/parking-slots/${slotId}`)
@@ -212,7 +234,8 @@ describe("Parking slot API", () => {
   it("returns conflict when a slot number collides during update", async () => {
     const slot = newSlot();
     slot.save.mockRejectedValue({ code: 11000 });
-    ParkingSlot.findOne.mockResolvedValue(slot);
+    ParkingSlot.findOne.mockReturnValue(queryResult(slot));
+    ParkingSlot.findOneAndUpdate.mockResolvedValue(slot);
 
     const response = await request(app)
       .patch(`/api/parking-slots/${slotId}`)
@@ -223,8 +246,8 @@ describe("Parking slot API", () => {
   });
 
   it("prevents changing vehicle type during a confirmed current or future booking", async () => {
-    ParkingSlot.findOne.mockResolvedValue(newSlot());
-    Booking.exists.mockResolvedValue(true);
+    ParkingSlot.findOne.mockReturnValue(queryResult(newSlot()));
+    Booking.exists.mockReturnValue(queryResult(true));
 
     const response = await request(app)
       .patch(`/api/parking-slots/${slotId}`)
@@ -236,8 +259,9 @@ describe("Parking slot API", () => {
 
   it("soft deletes a slot without confirmed current or future bookings", async () => {
     const slot = newSlot();
-    ParkingSlot.findOne.mockResolvedValue(slot);
-    Booking.exists.mockResolvedValue(false);
+    ParkingSlot.findOne.mockReturnValue(queryResult(slot));
+    ParkingSlot.findOneAndUpdate.mockResolvedValue(slot);
+    Booking.exists.mockReturnValue(queryResult(false));
 
     const response = await request(app)
       .delete(`/api/parking-slots/${slotId}`)
@@ -246,11 +270,13 @@ describe("Parking slot API", () => {
     expect(response.status).toBe(200);
     expect(slot.isActive).toBe(false);
     expect(slot.save).toHaveBeenCalled();
+    expect(slot.save).toHaveBeenCalledWith({ session: transactionSession });
+    expect(transactionSession.endSession).toHaveBeenCalledOnce();
   });
 
   it("rejects soft deletion when a confirmed booking is current or future", async () => {
-    ParkingSlot.findOne.mockResolvedValue(newSlot());
-    Booking.exists.mockResolvedValue(true);
+    ParkingSlot.findOne.mockReturnValue(queryResult(newSlot()));
+    Booking.exists.mockReturnValue(queryResult(true));
 
     const response = await request(app)
       .delete(`/api/parking-slots/${slotId}`)
@@ -260,7 +286,7 @@ describe("Parking slot API", () => {
   });
 
   it("returns 404 when deleting a missing slot", async () => {
-    ParkingSlot.findOne.mockResolvedValue(null);
+    ParkingSlot.findOne.mockReturnValue(queryResult(null));
 
     const response = await request(app)
       .delete(`/api/parking-slots/${slotId}`)
