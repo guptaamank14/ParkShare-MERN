@@ -6,7 +6,9 @@
   "scripts": {
     "test": "vitest run",
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "seed": "node src/scripts/seedParking.js",
+    "seed:preview": "node src/scripts/seedParking.js --dry-run"
   },
   "keywords": [],
   "author": "",
