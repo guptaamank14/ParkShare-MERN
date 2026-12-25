@@ -1,4 +1,4 @@
-import { ArrowLeft, Edit3, Plus } from "lucide-react";
+import { ArrowLeft, Edit3, ParkingSquare, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Link, useParams } from "react-router-dom";
@@ -84,7 +84,7 @@ export default function AdminSlotsPage() {
           <button className="button-primary mt-4" disabled={saving}>{saving ? "Saving…" : editing ? "Save slot" : "Add slot"}</button>
         </form>
         <h2 className="mb-3 text-lg font-bold">Active slots</h2>
-        {slots.length ? <div className="grid gap-3 sm:grid-cols-2">{slots.map((slot) => <article key={slot._id} className="surface flex items-center justify-between gap-3 p-4"><div><h3 className="font-bold">{slot.slotNumber}</h3><p className="muted text-sm capitalize">{slot.vehicleType}</p></div><div className="flex gap-2"><button className="button-secondary" aria-label={`Edit ${slot.slotNumber}`} onClick={() => edit(slot)}><Edit3 size={16} /></button><button className="button-danger" onClick={() => setDeactivating(slot)}>Deactivate</button></div></article>)}</div> : <EmptyState title="No active slots">Add a slot for this location to make it reservable.</EmptyState>}
+        {slots.length ? <div className="grid gap-3 sm:grid-cols-2">{slots.map((slot) => <article key={slot._id} className="surface flex items-center justify-between gap-3 p-4 transition hover:border-emerald-200"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-800"><ParkingSquare size={19} /></span><div><h3 className="font-bold">{slot.slotNumber}</h3><p className="muted text-sm capitalize">{slot.vehicleType} parking</p></div></div><div className="flex gap-2"><button className="button-secondary px-3" aria-label={`Edit ${slot.slotNumber}`} onClick={() => edit(slot)}><Edit3 size={16} /></button><button className="button-danger px-3" onClick={() => setDeactivating(slot)}>Deactivate</button></div></article>)}</div> : <EmptyState title="No active slots">Add a slot for this location to make it reservable.</EmptyState>}
       </>}
       {deactivating && <ConfirmDialog title={`Deactivate slot ${deactivating.slotNumber}?`} danger confirmLabel="Deactivate slot" onClose={() => setDeactivating(null)} onConfirm={deactivate}>The API will block deactivation when current or future confirmed bookings exist.</ConfirmDialog>}
     </AdminShell>

@@ -93,7 +93,7 @@ export default function AdminBookingsPage() {
         })}</div>
         {pagination.pages > 1 && <div className="flex items-center justify-center gap-4 pt-5"><button className="button-secondary" disabled={page <= 1} onClick={() => { setLoading(true); setPage((value) => value - 1); }}><ChevronLeft size={16} />Previous</button><span className="text-sm">Page {page} of {pagination.pages}</span><button className="button-secondary" disabled={page >= pagination.pages} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Next<ChevronRight size={16} /></button></div>}
       </> : <EmptyState title="No bookings in this view">Reservations matching this status will appear here.</EmptyState>}
-      {pendingCancel && <ConfirmDialog title="Cancel this booking?" danger confirmLabel="Cancel booking" onClose={() => setPendingCancel(null)} onConfirm={cancel}>The customer’s reservation will be marked cancelled and the slot will become available for this time interval.</ConfirmDialog>}
+      {pendingCancel && <ConfirmDialog title="Cancel this booking?" danger cancelLabel="Keep booking" confirmLabel="Cancel booking" onClose={() => setPendingCancel(null)} onConfirm={cancel}><div className="space-y-3"><p>The customer’s reservation will be marked cancelled and the slot will become available for this time interval.</p><div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="font-semibold">{pendingCancel.slotId?.parkingLotId?.name ?? "Parking reservation"}</p><p className="muted mt-1">{formatDateTime(pendingCancel.startTime)} – {formatDateTime(pendingCancel.endTime)}</p></div></div></ConfirmDialog>}
     </AdminShell>
   );
 }

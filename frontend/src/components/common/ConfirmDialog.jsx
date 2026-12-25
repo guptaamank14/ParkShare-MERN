@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-export default function ConfirmDialog({ title, children, confirmLabel = "Confirm", onConfirm, onClose, danger = false }) {
+export default function ConfirmDialog({ title, children, confirmLabel = "Confirm", cancelLabel = "Cancel", onConfirm, onClose, danger = false }) {
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
@@ -20,7 +20,7 @@ export default function ConfirmDialog({ title, children, confirmLabel = "Confirm
         </div>
         <div className="muted py-4 text-sm">{children}</div>
         <div className="flex justify-end gap-2">
-          <button className="button-secondary" onClick={onClose}>Cancel</button>
+          <button className="button-secondary" onClick={onClose}>{cancelLabel}</button>
           <button className={danger ? "button-danger" : "button-primary"} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </section>
