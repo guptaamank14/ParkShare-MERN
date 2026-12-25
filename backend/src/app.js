@@ -4,6 +4,8 @@ import helmet from "helmet";
 import morgan from "morgan";
 import mongoose from "mongoose";
 import authRoutes from "./routes/authRoutes.js";
+import parkingLotRoutes from "./routes/parkingLotRoutes.js";
+import parkingSlotRoutes from "./routes/parkingSlotRoutes.js";
 
 const app = express();
 
@@ -15,6 +17,8 @@ app.use(
 );
 app.use(express.json());
 app.use("/api/auth", authRoutes);
+app.use("/api/parking-lots", parkingLotRoutes);
+app.use("/api/parking-slots", parkingSlotRoutes);
 
 if (process.env.NODE_ENV === "development") {
   app.use(morgan("dev"));
