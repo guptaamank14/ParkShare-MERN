@@ -15,7 +15,7 @@ export default function Navbar() {
     logout();
     setOpen(false);
     setProfileOpen(false);
-    navigate("/");
+    navigate("/", { replace: true });
   };
   const close = () => setOpen(false);
 
@@ -34,6 +34,7 @@ export default function Navbar() {
         <nav id="primary-navigation" className={`${open ? "absolute inset-x-0 top-full flex flex-col border-b border-slate-200 bg-white p-4 shadow-lg" : "hidden"} z-10 gap-1 rounded-b-2xl md:static md:flex md:flex-row md:items-center md:gap-2 md:border-0 md:bg-transparent md:p-0 md:shadow-none`}>
           <NavLink className={navClass} to="/" end onClick={close}>Home</NavLink>
           <NavLink className={navClass} to="/parking" onClick={close}>Explore Parking</NavLink>
+          {user && <NavLink className={navClass} to="/dashboard" onClick={close}>Dashboard</NavLink>}
           {user && <NavLink className={navClass} to="/bookings/me" onClick={close}>My Bookings</NavLink>}
           {user?.role === "admin" && <NavLink className={navClass} to="/admin" onClick={close}>Admin Dashboard</NavLink>}
           {!user ? (

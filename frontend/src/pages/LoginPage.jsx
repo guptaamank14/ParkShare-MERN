@@ -1,13 +1,15 @@
 import { Eye, EyeOff, LockKeyhole, Mail, ParkingCircle } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth.js";
 import { getApiMessage } from "../services/api.js";
+import { getSafeInternalPath } from "../utils/redirect.js";
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
   const [values, setValues] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
@@ -19,10 +21,10 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      await login(values);
+      const user = await login(values);
       toast.success("Welcome back.");
-      const next = params.get("next");
-      navigate(next?.startsWith("/") ? next : "/bookings/me", { replace: true });
+      const intendedPath = getSafeInternalPath(params.get("next") ?? location.state?.from);
+      navigate(user.role === "admin" ? "/admin" : intendedPath ?? "/dashboard", { replace: true });
     } catch (reason) {
       const message = getApiMessage(reason, "Unable to sign in.");
       setError(message);
