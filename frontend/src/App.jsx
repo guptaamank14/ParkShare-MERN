@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import useAuth from "./hooks/useAuth.js";
 import AppLayout from "./components/layout/AppLayout.jsx";
 import LoadingState from "./components/common/LoadingState.jsx";
@@ -10,6 +10,7 @@ const LotDetailsPage = lazy(() => import("./pages/LotDetailsPage.jsx"));
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage.jsx"));
 const MyBookingsPage = lazy(() => import("./pages/MyBookingsPage.jsx"));
+const UserDashboardPage = lazy(() => import("./pages/UserDashboardPage.jsx"));
 const BookingConfirmationPage = lazy(() => import("./pages/BookingConfirmationPage.jsx"));
 const AdminOverviewPage = lazy(() => import("./pages/admin/AdminOverviewPage.jsx"));
 const AdminLotsPage = lazy(() => import("./pages/admin/AdminLotsPage.jsx"));
@@ -19,8 +20,12 @@ const NotFoundPage = lazy(() => import("./pages/NotFoundPage.jsx"));
 
 function ProtectedRoute({ children, admin = false }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <LoadingState label="Restoring your session" />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    const next = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
   if (admin && user.role !== "admin") return <Navigate to="/" replace />;
   return children;
 }
@@ -35,6 +40,14 @@ export default function App() {
           <Route path="parking/:id" element={<LotDetailsPage />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<RegisterPage />} />
+          <Route
+            path="dashboard"
+            element={
+              <ProtectedRoute>
+                <UserDashboardPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="bookings/me"
             element={

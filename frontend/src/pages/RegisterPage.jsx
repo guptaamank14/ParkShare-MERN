@@ -6,7 +6,7 @@ import useAuth from "../hooks/useAuth.js";
 import { getApiMessage } from "../services/api.js";
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, login } = useAuth();
   const navigate = useNavigate();
   const [values, setValues] = useState({ name: "", email: "", password: "", confirmPassword: "" });
   const [showPassword, setShowPassword] = useState(false);
@@ -21,8 +21,14 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register({ name: values.name.trim(), email: values.email.trim(), password: values.password });
-      toast.success("Account created. Sign in to continue.");
-      navigate("/login", { replace: true });
+      try {
+        await login({ email: values.email.trim(), password: values.password });
+        toast.success("Account created. Welcome to ParkShare.");
+        navigate("/dashboard", { replace: true });
+      } catch {
+        toast.success("Account created. Please sign in to continue.");
+        navigate("/login?next=%2Fdashboard", { replace: true });
+      }
     } catch (reason) {
       const message = getApiMessage(reason, "Unable to create your account.");
       setError(message);
